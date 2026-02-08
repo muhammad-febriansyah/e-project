@@ -109,9 +109,16 @@ class ExpenseResource extends Resource
                         Forms\Components\TextInput::make('amount')
                             ->label('Jumlah')
                             ->placeholder('Masukkan jumlah biaya')
-                            ->numeric()
+                            ->inputMode('numeric')
                             ->required()
-                            ->columnSpanFull(),
+                            ->columnSpanFull()
+                            ->mask(RawJs::make("value => {
+                                let digits = value.replace(/\\D/g, '');
+                                if (!digits) return '';
+                                return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                            }"))
+                            ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                            ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                         Forms\Components\DatePicker::make('expense_date')
                             ->label('Tanggal Biaya')
                             ->placeholder('Pilih tanggal biaya')

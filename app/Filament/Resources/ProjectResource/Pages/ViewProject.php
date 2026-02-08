@@ -42,7 +42,10 @@ class ViewProject extends ViewRecord
                         // Sanitize all text fields to ensure UTF-8 encoding
                         $this->sanitizeProjectData($project);
 
-                        $pdf = Pdf::loadView('pdf.project-report', ['project' => $project]);
+                        $pdf = Pdf::loadView('pdf.project-report', [
+                            'project' => $project,
+                            'isAdmin' => auth()->user()->isAdmin(),
+                        ]);
                         $pdf->setPaper('a4', 'portrait');
                         $pdf->setOptions([
                             'defaultFont' => 'DejaVu Sans',
@@ -78,7 +81,8 @@ class ViewProject extends ViewRecord
                     $this->record->calculateProfitLoss();
                     $this->redirect(static::getUrl(['record' => $this->record]));
                 })
-                ->successNotificationTitle('Perhitungan laba/rugi berhasil diperbarui'),
+                ->successNotificationTitle('Perhitungan laba/rugi berhasil diperbarui')
+                ->visible(fn () => auth()->user()->isAdmin()),
         ];
     }
 

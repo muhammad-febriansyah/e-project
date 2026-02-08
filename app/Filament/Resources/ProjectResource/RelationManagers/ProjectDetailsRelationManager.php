@@ -29,6 +29,11 @@ class ProjectDetailsRelationManager extends RelationManager
 {
     protected static string $relationship = 'projectDetails';
 
+    public static function isVisible(): bool
+    {
+        return auth()->user()->isAdmin();
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -47,14 +52,15 @@ class ProjectDetailsRelationManager extends RelationManager
                 Forms\Components\TextInput::make('quantity')
                     ->label('Kuantitas')
                     ->numeric()
-                    ->inputMode('decimal')
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
                     ->afterStateUpdated(function ($state, Set $set, Get $get): void {
                         $quantity = max(1, (float) ($state ?? 1));
-                        $unitPrice = (float) ($get('unit_price') ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($get('unit_price') ?? '0'));
                         $total = $unitPrice * $quantity;
-                        $set('total_price', $total);
+                        $set('total_price', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('unit')
                     ->label('Satuan')
@@ -63,21 +69,36 @@ class ProjectDetailsRelationManager extends RelationManager
                     ->maxLength(50),
                 TextInput::make('unit_price')
                     ->label('Harga Satuan')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null)
                     ->afterStateUpdated(function (Set $set, Get $get, $state): void {
-                        $unitPrice = (float) ($state ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($state ?? '0'));
                         $quantity = max(1, (float) ($get('quantity') ?? 1));
                         $total = $unitPrice * $quantity;
-                        $set('total_price', $total);
+                        $set('total_price', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('total_price')
                     ->label('Total Harga')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->readOnly()
-                    ->dehydrated(),
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                 Forms\Components\Textarea::make('notes')
                     ->label('Catatan')
                     ->maxLength(65535)

@@ -124,10 +124,12 @@
                 <td>Durasi Proyek</td>
                 <td>{{ $project->duration_days }} hari</td>
             </tr>
+            @if($isAdmin ?? true)
             <tr>
                 <td>Nilai Kontrak</td>
                 <td>Rp {{ number_format($project->total_value, 0, ',', '.') }}</td>
             </tr>
+            @endif
             <tr>
                 <td>Dibuat</td>
                 <td>{{ $project->created_at->format('d/m/Y H:i') }}</td>
@@ -168,10 +170,12 @@
                 <td>Jumlah Item Proyek</td>
                 <td>{{ $project->projectDetails->count() }} item</td>
             </tr>
+            @if($isAdmin ?? true)
             <tr>
                 <td>Total Laba</td>
                 <td>Rp {{ number_format($totalProfit, 0, ',', '.') }}</td>
             </tr>
+            @endif
         </table>
     </div>
 
@@ -293,7 +297,8 @@
         @endif
     @endforeach
 
-    <!-- RINGKASAN KEUANGAN -->
+    <!-- RINGKASAN KEUANGAN (Admin Only) -->
+    @if($isAdmin ?? true)
     <div class="section">
         <div class="section-title">RINGKASAN KEUANGAN</div>
         @php
@@ -356,6 +361,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     <!-- FOOTER -->
     <div style="margin-top: 30px; text-align: center; color: #666; font-size: 8pt; border-top: 1px solid #E2E8F0; padding-top: 10px;">

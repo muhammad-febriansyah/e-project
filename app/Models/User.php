@@ -72,4 +72,12 @@ class User extends Authenticatable implements FilamentUser
     {
         return $this->role === 'user';
     }
+
+    /**
+     * Check if user is karyawan (employee)
+     */
+    public function isKaryawan(): bool
+    {
+        return $this->role === 'user';
+    }
 }

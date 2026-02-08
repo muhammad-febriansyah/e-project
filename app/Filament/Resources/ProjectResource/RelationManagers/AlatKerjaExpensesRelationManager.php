@@ -32,12 +32,17 @@ class AlatKerjaExpensesRelationManager extends RelationManager
 
     protected static ?string $title = 'Alat Kerja';
 
+    public static function isVisible(): bool
+    {
+        return auth()->user()->isAdmin();
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
                 Forms\Components\Hidden::make('category_id')
-                    ->default(fn () => \App\Models\ExpenseCategory::where('category_name', 'Alat Kerja')->first()?->id),
+                    ->default(fn() => \App\Models\ExpenseCategory::where('category_name', 'Alat Kerja')->first()?->id),
                 Forms\Components\TextInput::make('item_name')
                     ->label('Nama Alat Kerja')
                     ->placeholder('Contoh: Sewa Excavator, Beli Cetakan, dll')
@@ -45,21 +50,22 @@ class AlatKerjaExpensesRelationManager extends RelationManager
                     ->maxLength(255)
                     ->columnSpanFull(),
                 Forms\Components\Textarea::make('description')
-                    ->label('Deskripsi')
-                    ->placeholder('Deskripsi detail alat kerja')
+                    ->label('Rincian Item')
+                    ->placeholder('Rincian item detail alat kerja')
                     ->maxLength(65535)
                     ->columnSpanFull(),
                 Forms\Components\TextInput::make('quantity')
                     ->label('Kuantitas')
                     ->numeric()
-                    ->inputMode('decimal')
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
                     ->afterStateUpdated(function ($state, Set $set, Get $get): void {
                         $quantity = max(1, (float) ($state ?? 1));
-                        $unitPrice = (float) ($get('unit_price') ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($get('unit_price') ?? '0'));
                         $total = $unitPrice * $quantity;
-                        $set('amount', $total);
+                        $set('amount', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('unit')
                     ->label('Satuan')
@@ -67,21 +73,36 @@ class AlatKerjaExpensesRelationManager extends RelationManager
                     ->maxLength(50),
                 Forms\Components\TextInput::make('unit_price')
                     ->label('Harga Satuan')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null)
                     ->afterStateUpdated(function (Set $set, Get $get, $state): void {
-                        $unitPrice = (float) ($state ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($state ?? '0'));
                         $quantity = max(1, (float) ($get('quantity') ?? 1));
                         $total = $unitPrice * $quantity;
-                        $set('amount', $total);
+                        $set('amount', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('amount')
                     ->label('Total Harga')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->readOnly()
-                    ->dehydrated(),
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                 Forms\Components\DatePicker::make('expense_date')
                     ->label('Tanggal')
                     ->required()
@@ -127,14 +148,19 @@ class AlatKerjaExpensesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->whereHas('category', fn ($q) => $q->where('category_name', 'Alat Kerja')))
+            ->modifyQueryUsing(fn(Builder $query) => $query->whereHas('category', fn($q) => $q->where('category_name', 'Alat Kerja')))
             ->recordTitleAttribute('item_name')
             ->columns([
-                Tables\Columns\TextColumn::make('No')->rowIndex(),
+                Tables\Columns\TextColumn::make('No')
+                    ->rowIndex()
+                    ->extraHeaderAttributes(['style' => 'width: 40px; max-width: 40px;'])
+                    ->extraCellAttributes(['style' => 'width: 40px; max-width: 40px;']),
                 Tables\Columns\TextColumn::make('item_name')
                     ->label('Nama Item')
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    ->extraHeaderAttributes(['style' => 'min-width: 280px;'])
+                    ->extraCellAttributes(['style' => 'min-width: 280px;']),
                 Tables\Columns\TextColumn::make('quantity')
                     ->label('Qty')
                     ->numeric(decimalPlaces: 2)
@@ -162,7 +188,7 @@ class AlatKerjaExpensesRelationManager extends RelationManager
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('payment_method')
                     ->label('Metode')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'cash' => 'Tunai',
                         'transfer' => 'Transfer',
                         'check' => 'Cek',
@@ -172,14 +198,14 @@ class AlatKerjaExpensesRelationManager extends RelationManager
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'pending' => 'Pending',
                         'approved' => 'Disetujui',
                         'rejected' => 'Ditolak',
                         default => '-',
                     })
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'approved' => 'success',
                         'pending' => 'warning',
                         'rejected' => 'danger',

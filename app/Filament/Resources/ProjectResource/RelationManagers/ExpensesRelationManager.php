@@ -40,8 +40,16 @@ class ExpensesRelationManager extends RelationManager
                     ->maxLength(255),
                 Forms\Components\TextInput::make('amount')
                     ->label('Jumlah')
-                    ->numeric()
-                    ->required(),
+                    ->minValue(0)
+                    ->inputMode('numeric')
+                    ->required()
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                 Forms\Components\DatePicker::make('expense_date')
                     ->label('Tanggal Pengeluaran')
                     ->required()
@@ -71,7 +79,7 @@ class ExpensesRelationManager extends RelationManager
                     ->required()
                     ->native(false),
                 Forms\Components\Textarea::make('description')
-                    ->label('Deskripsi')
+                    ->label('Rincian Item')
                     ->maxLength(65535)
                     ->columnSpanFull(),
             ]);
@@ -104,7 +112,7 @@ class ExpensesRelationManager extends RelationManager
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('payment_method')
                     ->label('Metode')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'cash' => 'Tunai',
                         'transfer' => 'Transfer',
                         'check' => 'Cek',
@@ -114,14 +122,14 @@ class ExpensesRelationManager extends RelationManager
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'pending' => 'Pending',
                         'approved' => 'Disetujui',
                         'rejected' => 'Ditolak',
                         default => '-',
                     })
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'approved' => 'success',
                         'pending' => 'warning',
                         'rejected' => 'danger',

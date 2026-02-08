@@ -30,6 +30,8 @@ class PaymentTermsRelationManager extends RelationManager
                 Forms\Components\TextInput::make('term_number')
                     ->label('No. Termin')
                     ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required(),
                 Forms\Components\TextInput::make('term_name')
                     ->label('Nama Termin')
@@ -39,14 +41,23 @@ class PaymentTermsRelationManager extends RelationManager
                 Forms\Components\TextInput::make('percentage')
                     ->label('Persentase (%)')
                     ->numeric()
+                    ->inputMode('numeric')
                     ->suffix('%')
                     ->minValue(0)
                     ->maxValue(100)
                     ->required(),
                 Forms\Components\TextInput::make('amount')
                     ->label('Jumlah')
-                    ->numeric()
-                    ->required(),
+                    ->minValue(0)
+                    ->inputMode('numeric')
+                    ->required()
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                 Forms\Components\DatePicker::make('due_date')
                     ->label('Jatuh Tempo')
                     ->required()
@@ -85,7 +96,7 @@ class PaymentTermsRelationManager extends RelationManager
                     ->searchable(),
                 Tables\Columns\TextColumn::make('percentage')
                     ->label('Persentase')
-                    ->formatStateUsing(fn (?string $state) => $state !== null ? $state . '%' : null)
+                    ->formatStateUsing(fn(?string $state) => $state !== null ? $state . '%' : null)
                     ->sortable(),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Jumlah')
@@ -101,7 +112,7 @@ class PaymentTermsRelationManager extends RelationManager
                     ->sortable(),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'pending' => 'Pending',
                         'paid' => 'Terbayar',
                         'overdue' => 'Terlambat',
@@ -109,7 +120,7 @@ class PaymentTermsRelationManager extends RelationManager
                         default => '-',
                     })
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'paid' => 'success',
                         'pending' => 'warning',
                         'overdue' => 'danger',

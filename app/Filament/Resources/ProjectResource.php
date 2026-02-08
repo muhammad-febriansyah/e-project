@@ -18,6 +18,9 @@ use Filament\Support\RawJs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
+use Carbon\Carbon;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 
 class ProjectResource extends Resource
 {
@@ -51,7 +54,7 @@ class ProjectResource extends Resource
 
     public static function getGlobalSearchResultDetails($record): array
     {
-        return [
+        $details = [
             'Kode' => $record->project_code,
             'Klien' => $record->client_name,
             'Status' => match ($record->status) {
@@ -62,8 +65,13 @@ class ProjectResource extends Resource
                 'cancelled' => 'Dibatalkan',
                 default => '-',
             },
-            'Nilai' => 'Rp ' . number_format($record->total_value, 0, ',', '.'),
         ];
+
+        if (auth()->user()->isAdmin()) {
+            $details['Nilai'] = 'Rp ' . number_format($record->total_value, 0, ',', '.');
+        }
+
+        return $details;
     }
 
     public static function getGlobalSearchEloquentQuery(): Builder
@@ -137,30 +145,60 @@ class ProjectResource extends Resource
                             ->label('Tanggal Mulai')
                             ->placeholder('Pilih tanggal mulai')
                             ->required()
-                            ->native(false),
+                            ->native(false)
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, Get $get, $state): void {
+                                $endDate = $get('end_date');
+                                if ($state && $endDate) {
+                                    $start = Carbon::parse($state);
+                                    $end = Carbon::parse($endDate);
+                                    $duration = $start->diffInDays($end);
+                                    $set('duration_days', $duration);
+                                }
+                            }),
                         Forms\Components\DatePicker::make('end_date')
                             ->label('Tanggal Selesai')
                             ->placeholder('Pilih tanggal selesai')
                             ->required()
-                            ->native(false),
+                            ->native(false)
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, Get $get, $state): void {
+                                $startDate = $get('start_date');
+                                if ($startDate && $state) {
+                                    $start = Carbon::parse($startDate);
+                                    $end = Carbon::parse($state);
+                                    $duration = $start->diffInDays($end);
+                                    $set('duration_days', $duration);
+                                }
+                            }),
                         Forms\Components\TextInput::make('duration_days')
                             ->label('Durasi (Hari)')
                             ->placeholder('Masukkan durasi dalam hari')
                             ->numeric()
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->required()
                             ->columnSpanFull(),
                         Forms\Components\TextInput::make('total_value')
                             ->label('Nilai Kontrak')
                             ->placeholder('Masukkan total nilai kontrak')
-                            ->numeric()
-                            ->inputMode('decimal')
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->required()
-                            ->columnSpanFull(),
+                            ->columnSpanFull()
+                            ->visible(fn() => auth()->user()->isAdmin())
+                            ->mask(RawJs::make("value => {
+                                let digits = value.replace(/\\D/g, '');
+                                if (!digits) return '';
+                                return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                            }"))
+                            ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                            ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                         Forms\Components\Placeholder::make('summary_all_tabs')
                             ->label('Total Nilai Semua Tab')
                             ->columnSpanFull()
                             ->content(function (?Model $record) {
-                                if (! $record) {
+                                if (!$record) {
                                     return 'Rp 0';
                                 }
                                 $rab = (int) ($record->projectDetails()->sum('total_price') ?? 0);
@@ -171,7 +209,8 @@ class ProjectResource extends Resource
                                 $extra = (int) ($record->expenses()->whereHas('category', fn($q) => $q->where('category_name', 'Tambahan'))->sum('amount') ?? 0);
                                 $total = $rab + $material + $tools + $labor + $ops + $extra;
                                 return 'Rp ' . number_format($total, 0, ',', '.');
-                            }),
+                            })
+                            ->visible(fn() => auth()->user()->isAdmin()),
                     ]),
             ]);
     }
@@ -180,7 +219,10 @@ class ProjectResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('No')->rowIndex(),
+                Tables\Columns\TextColumn::make('id')
+                    ->label('No')
+                    ->formatStateUsing(fn($state, $rowLoop) => $rowLoop->iteration)
+                    ->sortable(),
                 Tables\Columns\TextColumn::make('project_code')
                     ->label('Kode')
                     ->searchable()
@@ -199,7 +241,8 @@ class ProjectResource extends Resource
                 Tables\Columns\TextColumn::make('total_value')
                     ->label('Nilai Kontrak')
                     ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
-                    ->sortable(),
+                    ->sortable()
+                    ->visible(fn() => auth()->user()->isAdmin()),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
                     ->formatStateUsing(fn(?string $state) => match ($state) {
@@ -269,7 +312,8 @@ class ProjectResource extends Resource
                 Actions\BulkActionGroup::make([
                     Actions\DeleteBulkAction::make(),
                 ]),
-            ]);
+            ])
+            ->defaultSort('project_code', 'asc');
     }
 
     public static function infolist(Schema $schema): Schema
@@ -312,11 +356,13 @@ class ProjectResource extends Resource
                             ->formatStateUsing(fn(?int $state): string => $state ? $state . ' hari' : '-'),
                         TextEntry::make('total_value')
                             ->label('Nilai Kontrak')
-                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.')),
+                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('id')
                             ->label('Total Pengeluaran')
                             ->columnSpanFull()
-                            ->formatStateUsing(fn($state, ?Model $record): string => 'Rp ' . number_format(($record?->expenses()->sum('amount')) ?? 0, 0, ',', '.')),
+                            ->formatStateUsing(fn($state, ?Model $record): string => 'Rp ' . number_format(($record?->expenses()->sum('amount')) ?? 0, 0, ',', '.'))
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('start_date')
                             ->label('Tanggal Mulai')
                             ->date('d M Y'),
@@ -342,10 +388,12 @@ class ProjectResource extends Resource
                             ->label('Jumlah Termin Pembayaran')
                             ->formatStateUsing(fn($state, ?Model $record): string => ($record?->paymentTerms()->count() ?? 0) . ' termin')
                             ->badge()
-                            ->color('primary'),
+                            ->color('primary')
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('id')
                             ->label('Total Pengeluaran')
-                            ->formatStateUsing(fn($state, ?Model $record): string => 'Rp ' . number_format(($record?->expenses()->sum('amount')) ?? 0, 0, ',', '.')),
+                            ->formatStateUsing(fn($state, ?Model $record): string => 'Rp ' . number_format(($record?->expenses()->sum('amount')) ?? 0, 0, ',', '.'))
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('id')
                             ->label('Jumlah Item Proyek')
                             ->formatStateUsing(fn($state, ?Model $record): string => ($record?->projectDetails()->count() ?? 0) . ' item')
@@ -361,22 +409,28 @@ class ProjectResource extends Resource
                             })
                             ->color(
                                 fn($state, ?Model $record): string => (($record?->incomes()->sum('amount') ?? 0) - ($record?->expenses()->sum('amount') ?? 0)) >= 0 ? 'success' : 'danger'
-                            ),
+                            )
+                            ->visible(fn() => auth()->user()->isAdmin()),
                     ]),
             ]);
     }
     public static function getRelations(): array
     {
-        return [
-            RelationManagers\PaymentTermsRelationManager::class,
-            RelationManagers\ProjectDetailsRelationManager::class,
+        // Base relations untuk semua user (tab pengeluaran)
+        $relations = [
             RelationManagers\MaterialExpensesRelationManager::class,
             RelationManagers\AlatKerjaExpensesRelationManager::class,
             RelationManagers\UpahPekerjaExpensesRelationManager::class,
             RelationManagers\OperasionalExpensesRelationManager::class,
             RelationManagers\TambahanExpensesRelationManager::class,
-            // RelationManagers\IncomesRelationManager::class,
         ];
+
+        // Admin bisa melihat Payment Terms (Termin Pembayaran)
+        if (auth()->user()?->isAdmin()) {
+            array_unshift($relations, RelationManagers\PaymentTermsRelationManager::class);
+        }
+
+        return $relations;
     }
 
     public static function getPages(): array

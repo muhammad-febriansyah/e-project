@@ -36,13 +36,11 @@ class ProjectRevenueChart extends ChartWidget
 
         foreach ($projects as $project) {
             $labels[] = $project->project_code;
-            $revenue = (float) $project->paymentTerms()
-                ->where('status', 'paid')
-                ->sum('amount');
+            // Use Project model's total_revenue attribute for accurate calculation
+            $revenue = (float) $project->total_revenue;
 
             $revenueData[] = $revenue;
             $this->totalRevenue += $revenue;
-
         }
 
         $this->description = 'Total pendapatan: Rp ' . number_format($this->totalRevenue, 0, ',', '.');

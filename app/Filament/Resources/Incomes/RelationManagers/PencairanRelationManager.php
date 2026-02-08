@@ -43,8 +43,8 @@ class PencairanRelationManager extends RelationManager
     /** Hitung total = qty × unit_price. */
     private function calculateAmount(Get|callable $get): float
     {
-        $unitPrice = (float) ($get('unit_price') ?? 0);
-        $quantity  = max(1, (float) ($get('quantity') ?? 1));
+        $unitPrice = (float) str_replace('.', '', ($get('unit_price') ?? '0'));
+        $quantity = max(1, (float) ($get('quantity') ?? 1));
         return $unitPrice * $quantity;
     }
 
@@ -52,7 +52,7 @@ class PencairanRelationManager extends RelationManager
     private function syncTotal(Set $set, Get $get): void
     {
         $total = $this->calculateAmount($get);
-        $set('amount', $total);
+        $set('amount', number_format((int) $total, 0, ',', '.'));
     }
 
     /** Bersihkan nama file agar aman. */
@@ -84,6 +84,8 @@ class PencairanRelationManager extends RelationManager
             Forms\Components\TextInput::make('quantity')
                 ->label('Kuantitas')
                 ->numeric()
+                ->minValue(0)
+                ->inputMode('numeric')
                 ->default(1)
                 ->required()
                 ->live()
@@ -98,17 +100,32 @@ class PencairanRelationManager extends RelationManager
 
             Forms\Components\TextInput::make('unit_price')
                 ->label('Harga Satuan')
-                ->numeric()
+                ->minValue(0)
+                ->inputMode('numeric')
                 ->required()
                 ->live()
+                ->mask(RawJs::make("value => {
+                    let digits = value.replace(/\\D/g, '');
+                    if (!digits) return '';
+                    return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                }"))
+                ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null)
                 ->afterStateUpdated(fn($state, Set $set, Get $get) => $this->syncTotal($set, $get)),
 
             Forms\Components\TextInput::make('amount')
                 ->label('Total Pemasukan')
-                ->numeric()
+                ->minValue(0)
+                ->inputMode('numeric')
                 ->required()
                 ->readOnly()
-                ->dehydrated(),
+                ->mask(RawJs::make("value => {
+                    let digits = value.replace(/\\D/g, '');
+                    if (!digits) return '';
+                    return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                }"))
+                ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
 
             Forms\Components\DatePicker::make('income_date')
                 ->label('Tanggal Pemasukan')
@@ -118,31 +135,31 @@ class PencairanRelationManager extends RelationManager
             Forms\Components\Select::make('payment_method')
                 ->label('Metode Pembayaran')
                 ->options([
-                    'cash'     => 'Tunai',
+                    'cash' => 'Tunai',
                     'transfer' => 'Transfer',
-                    'check'    => 'Cek',
-                    'credit'   => 'Kredit',
+                    'check' => 'Cek',
+                    'credit' => 'Kredit',
                 ]),
 
             Forms\Components\Select::make('income_source')
                 ->label('Sumber Pemasukan')
                 ->options([
-                    'Bank Mandiri'      => 'Bank Mandiri',
-                    'Bank BCA'          => 'Bank BCA',
-                    'Bank BNI'          => 'Bank BNI',
-                    'Bank BRI'          => 'Bank BRI',
-                    'Pinjaman Teman'    => 'Pinjaman Teman',
+                    'Bank Mandiri' => 'Bank Mandiri',
+                    'Bank BCA' => 'Bank BCA',
+                    'Bank BNI' => 'Bank BNI',
+                    'Bank BRI' => 'Bank BRI',
+                    'Pinjaman Teman' => 'Pinjaman Teman',
                     'Pinjaman Keluarga' => 'Pinjaman Keluarga',
-                    'Modal Sendiri'     => 'Modal Sendiri',
-                    'Investor'          => 'Investor',
-                    'Koperasi'          => 'Koperasi',
+                    'Modal Sendiri' => 'Modal Sendiri',
+                    'Investor' => 'Investor',
+                    'Koperasi' => 'Koperasi',
                 ])
                 ->searchable(),
 
             Forms\Components\Select::make('status')
                 ->label('Status')
                 ->options([
-                    'pending'  => 'Pending',
+                    'pending' => 'Pending',
                     'received' => 'Diterima',
                 ])
                 ->default('received')
@@ -198,7 +215,7 @@ class PencairanRelationManager extends RelationManager
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Status')
                     ->options([
-                        'pending'  => 'Pending',
+                        'pending' => 'Pending',
                         'received' => 'Diterima',
                     ]),
             ])
@@ -210,11 +227,11 @@ class PencairanRelationManager extends RelationManager
                     ->label('Export Excel')
                     ->icon('heroicon-o-table-cells')
                     ->color('success')
-                    ->visible(fn () => (bool) $this->getOwnerRecord()?->project)
+                    ->visible(fn() => (bool) $this->getOwnerRecord()?->project)
                     ->action(function () {
                         $project = $this->getOwnerRecord()?->project;
 
-                        if (! $project) {
+                        if (!$project) {
                             Notification::make()
                                 ->title('Proyek tidak ditemukan')
                                 ->body('Tidak dapat mengekspor pencairan karena data proyek tidak tersedia.')
@@ -232,11 +249,11 @@ class PencairanRelationManager extends RelationManager
                     ->label('Download PDF')
                     ->icon('heroicon-o-document-text')
                     ->color('danger')
-                    ->visible(fn () => (bool) $this->getOwnerRecord()?->project)
+                    ->visible(fn() => (bool) $this->getOwnerRecord()?->project)
                     ->action(function () {
                         $project = $this->getOwnerRecord()?->project;
 
-                        if (! $project) {
+                        if (!$project) {
                             Notification::make()
                                 ->title('Proyek tidak ditemukan')
                                 ->body('Tidak dapat membuat PDF karena data proyek tidak tersedia.')

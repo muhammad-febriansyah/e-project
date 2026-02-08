@@ -36,13 +36,11 @@ class ProjectExpenseChart extends ChartWidget
 
         foreach ($projects as $project) {
             $labels[] = $project->project_code;
-            $expense = (float) $project->expenses()
-                ->whereIn('status', ['approved', 'paid'])
-                ->sum('amount');
+            // Use Project model's total_expenses attribute for accurate calculation
+            $expense = (float) $project->total_expenses;
 
             $expenseData[] = $expense;
             $this->totalExpense += $expense;
-
         }
 
         $this->description = 'Total pengeluaran: Rp ' . number_format($this->totalExpense, 0, ',', '.');

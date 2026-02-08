@@ -76,9 +76,23 @@ class Project extends Model
     // Calculated attributes for profit/loss
     public function getTotalRevenueAttribute(): float
     {
-        return $this->paymentTerms()
+        $paymentTermsRevenue = $this->paymentTerms()
             ->where('status', 'paid')
             ->sum('amount') ?? 0;
+
+        $incomesRevenue = $this->incomes()
+            ->where('status', 'received')
+            ->sum('amount') ?? 0;
+
+        $incomeProgressesRevenue = $this->incomeProgresses()
+            ->where('status', 'received')
+            ->sum('amount') ?? 0;
+
+        $incomeDisbursementsRevenue = $this->incomeDisbursements()
+            ->where('status', 'received')
+            ->sum('amount') ?? 0;
+
+        return $paymentTermsRevenue + $incomesRevenue + $incomeProgressesRevenue + $incomeDisbursementsRevenue;
     }
 
     public function getTotalExpensesAttribute(): float

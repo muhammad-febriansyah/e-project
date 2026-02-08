@@ -32,13 +32,29 @@ class Dashboard extends BaseDashboard
 
     public function getWidgets(): array
     {
-        return [
+        $user = auth()->user();
+        
+        // Base widgets for all users
+        $widgets = [
             ProjectsOverview::class,
-            ProjectRevenueChart::class,
-            ProjectExpenseChart::class,
-            ProjectProfitChart::class,
-            ProjectStatusChart::class,
-            MonthlyExpenseChart::class,
         ];
+
+        // Admin gets all financial widgets
+        if ($user->isAdmin()) {
+            $widgets = array_merge($widgets, [
+                ProjectRevenueChart::class,
+                ProjectExpenseChart::class,
+                ProjectProfitChart::class,
+                ProjectStatusChart::class,
+                MonthlyExpenseChart::class,
+            ]);
+        } else {
+            // Karyawan gets limited widgets (no financial data)
+            $widgets = array_merge($widgets, [
+                ProjectStatusChart::class,
+            ]);
+        }
+
+        return $widgets;
     }
 }

@@ -67,8 +67,10 @@ class PaymentTermResource extends Resource
     public static function getNavigationBadgeColor(): ?string
     {
         $pendingCount = static::getModel()::where('status', 'pending')->count();
-        if ($pendingCount > 10) return 'danger';
-        if ($pendingCount > 5) return 'warning';
+        if ($pendingCount > 10)
+            return 'danger';
+        if ($pendingCount > 5)
+            return 'warning';
         return 'success';
     }
 
@@ -97,6 +99,8 @@ class PaymentTermResource extends Resource
                             ->label('Nomor Termin')
                             ->placeholder('Masukkan urutan termin')
                             ->numeric()
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->required(),
                         Forms\Components\TextInput::make('term_name')
                             ->label('Nama Termin')
@@ -107,13 +111,23 @@ class PaymentTermResource extends Resource
                             ->label('Persentase')
                             ->placeholder('Masukkan persentase termin')
                             ->numeric()
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->suffix('%'),
                         Forms\Components\TextInput::make('amount')
                             ->label('Nominal')
                             ->placeholder('Masukkan nominal termin')
-                            ->numeric()
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->required()
-                            ->columnSpanFull(),
+                            ->columnSpanFull()
+                            ->mask(RawJs::make("value => {
+                                let digits = value.replace(/\\D/g, '');
+                                if (!digits) return '';
+                                return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                            }"))
+                            ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                            ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                         Forms\Components\DatePicker::make('due_date')
                             ->label('Jatuh Tempo')
                             ->placeholder('Pilih tanggal jatuh tempo')
@@ -158,7 +172,7 @@ class PaymentTermResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('percentage')
                     ->label('Persentase')
-                    ->formatStateUsing(fn (?string $state) => $state !== null ? rtrim(rtrim(number_format((float) $state, 2), '0'), '.') . '%' : null)
+                    ->formatStateUsing(fn(?string $state) => $state !== null ? rtrim(rtrim(number_format((float) $state, 2), '0'), '.') . '%' : null)
                     ->sortable(),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Nominal')
@@ -174,7 +188,7 @@ class PaymentTermResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'pending' => 'Menunggu',
                         'partial' => 'Sebagian Dibayar',
                         'paid' => 'Lunas',

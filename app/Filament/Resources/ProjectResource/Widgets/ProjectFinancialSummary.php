@@ -11,8 +11,21 @@ class ProjectFinancialSummary extends BaseWidget
 {
     public ?Model $record = null;
 
+    /**
+     * Hanya admin yang bisa melihat widget ringkasan keuangan
+     */
+    public static function canView(): bool
+    {
+        return auth()->user()?->isAdmin() ?? false;
+    }
+
     protected function getStats(): array
     {
+        // Double check: jika bukan admin, return array kosong
+        if (!auth()->user()?->isAdmin()) {
+            return [];
+        }
+
         /** @var Project $project */
         $project = $this->record;
 
@@ -49,3 +62,4 @@ class ProjectFinancialSummary extends BaseWidget
         ];
     }
 }
+

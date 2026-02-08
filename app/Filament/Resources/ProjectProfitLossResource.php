@@ -37,12 +37,14 @@ class ProjectProfitLossResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()?->isAdmin() ?? false;
+        // Semua user bisa melihat menu Laba Rugi
+        return true;
     }
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isAdmin() ?? false;
+        // Semua user bisa mengakses halaman Laba Rugi
+        return true;
     }
 
     protected static int $globalSearchResultsLimit = 10;
@@ -54,15 +56,20 @@ class ProjectProfitLossResource extends Resource
 
     public static function getGlobalSearchResultDetails($record): array
     {
-        $isProfitable = $record->gross_profit >= 0;
-
-        return [
+        $details = [
             'Proyek' => $record->project?->project_name,
-            'Pendapatan' => 'Rp ' . number_format($record->total_revenue, 0, ',', '.'),
-            'Pengeluaran' => 'Rp ' . number_format($record->total_expenses, 0, ',', '.'),
-            'Laba/Rugi' => 'Rp ' . number_format($record->gross_profit, 0, ',', '.'),
-            'Status' => $isProfitable ? 'Untung' : 'Rugi',
         ];
+
+        // Only show financial data to admin
+        if (auth()->user()?->isAdmin()) {
+            $isProfitable = $record->gross_profit >= 0;
+            $details['Pendapatan'] = 'Rp ' . number_format($record->total_revenue, 0, ',', '.');
+            $details['Pengeluaran'] = 'Rp ' . number_format($record->total_expenses, 0, ',', '.');
+            $details['Laba/Rugi'] = 'Rp ' . number_format($record->gross_profit, 0, ',', '.');
+            $details['Status'] = $isProfitable ? 'Untung' : 'Rugi';
+        }
+
+        return $details;
     }
 
     public static function getNavigationBadge(): ?string
@@ -103,18 +110,22 @@ class ProjectProfitLossResource extends Resource
                         Forms\Components\TextInput::make('total_revenue')
                             ->label('Total Pendapatan')
                             ->numeric()
+                            ->minValue(0)
                             ->disabled(),
                         Forms\Components\TextInput::make('total_expenses')
                             ->label('Total Pengeluaran')
                             ->numeric()
+                            ->minValue(0)
                             ->disabled(),
                         Forms\Components\TextInput::make('gross_profit')
                             ->label('Laba Kotor')
                             ->numeric()
+                            ->minValue(0)
                             ->disabled(),
                         Forms\Components\TextInput::make('profit_margin')
                             ->label('Margin Laba')
                             ->numeric()
+                            ->minValue(0)
                             ->disabled()
                             ->suffix('%'),
                         Forms\Components\DateTimePicker::make('calculated_at')
@@ -170,14 +181,16 @@ class ProjectProfitLossResource extends Resource
                     ->sortable()
                     ->summarize(Tables\Columns\Summarizers\Sum::make()
                         ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
-                        ->label('Total')),
+                        ->label('Total'))
+                    ->visible(fn() => auth()->user()->isAdmin()),
                 Tables\Columns\TextColumn::make('total_expenses')
                     ->label('Pengeluaran')
                     ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
                     ->sortable()
                     ->summarize(Tables\Columns\Summarizers\Sum::make()
                         ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
-                        ->label('Total')),
+                        ->label('Total'))
+                    ->visible(fn() => auth()->user()->isAdmin()),
                 Tables\Columns\TextColumn::make('gross_profit')
                     ->label('Laba Kotor')
                     ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
@@ -186,12 +199,14 @@ class ProjectProfitLossResource extends Resource
                     ->weight('bold')
                     ->summarize(Tables\Columns\Summarizers\Sum::make()
                         ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
-                        ->label('Total')),
+                        ->label('Total'))
+                    ->visible(fn() => auth()->user()->isAdmin()),
                 Tables\Columns\TextColumn::make('profit_margin')
                     ->label('Margin')
                     ->formatStateUsing(fn(?string $state) => $state !== null ? number_format((float) $state, 2) . '%' : null)
                     ->sortable()
-                    ->color(fn($state) => $state >= 0 ? 'success' : 'danger'),
+                    ->color(fn($state) => $state >= 0 ? 'success' : 'danger')
+                    ->visible(fn() => auth()->user()->isAdmin()),
                 Tables\Columns\TextColumn::make('calculated_at')
                     ->label('Dihitung')
                     ->dateTime('d/m/Y H:i')
@@ -296,29 +311,35 @@ class ProjectProfitLossResource extends Resource
                     ->schema([
                         TextEntry::make('total_revenue')
                             ->label('Total Pendapatan')
-                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.')),
+                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('total_expenses')
                             ->label('Total Pengeluaran')
-                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.')),
+                            ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('gross_profit')
                             ->label('Laba / Rugi Kotor')
                             ->formatStateUsing(fn($state) => 'Rp ' . number_format($state, 0, ',', '.'))
                             ->color(fn($state) => $state >= 0 ? 'success' : 'danger')
-                            ->weight(fn($state) => $state >= 0 ? 'bold' : 'normal'),
+                            ->weight(fn($state) => $state >= 0 ? 'bold' : 'normal')
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('profit_margin')
                             ->label('Margin Laba')
                             ->formatStateUsing(fn(?string $state): ?string => $state !== null ? number_format((float) $state, 2, ',', '.') . '%' : null)
-                            ->color(fn($state) => $state !== null && $state >= 0 ? 'success' : 'danger'),
+                            ->color(fn($state) => $state !== null && $state >= 0 ? 'success' : 'danger')
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('profit_status')
                             ->label('Status')
                             ->state(fn(Model $record): string => $record->gross_profit >= 0 ? 'Untung' : 'Rugi')
                             ->badge()
-                            ->color(fn(Model $record): string => $record->gross_profit >= 0 ? 'success' : 'danger'),
+                            ->color(fn(Model $record): string => $record->gross_profit >= 0 ? 'success' : 'danger')
+                            ->visible(fn() => auth()->user()->isAdmin()),
                         TextEntry::make('calculated_at')
                             ->label('Terakhir Dihitung')
                             ->dateTime('d M Y H:i')
                             ->columnSpan(2),
-                    ]),
+                    ])
+                    ->visible(fn() => auth()->user()->isAdmin()),
             ]);
     }
 

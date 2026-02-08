@@ -41,15 +41,10 @@ class ProjectProfitChart extends ChartWidget
         foreach ($projects as $project) {
             $labels[] = $project->project_code;
 
-            $revenue = (float) $project->paymentTerms()
-                ->where('status', 'paid')
-                ->sum('amount');
-
-            $expense = (float) $project->expenses()
-                ->whereIn('status', ['approved', 'paid'])
-                ->sum('amount');
-
-            $profit = $revenue - $expense;
+            // Use Project model's attributes for accurate calculation
+            $revenue = (float) $project->total_revenue;
+            $expense = (float) $project->total_expenses;
+            $profit = (float) $project->gross_profit;
 
             $profitData[] = $profit;
             $revenueData[] = $revenue;

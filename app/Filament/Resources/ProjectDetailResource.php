@@ -67,6 +67,8 @@ class ProjectDetailResource extends Resource
                             ->label('Jumlah')
                             ->placeholder('Masukkan jumlah')
                             ->numeric()
+                            ->minValue(0)
+                            ->inputMode('numeric')
                             ->required()
                             ->default(1),
                         Forms\Components\TextInput::make('unit')
@@ -76,13 +78,29 @@ class ProjectDetailResource extends Resource
                         Forms\Components\TextInput::make('unit_price')
                             ->label('Harga Satuan')
                             ->placeholder('Masukkan harga satuan')
-                            ->numeric()
-                            ->required(),
+                            ->minValue(0)
+                            ->inputMode('numeric')
+                            ->required()
+                            ->mask(RawJs::make("value => {
+                                let digits = value.replace(/\\D/g, '');
+                                if (!digits) return '';
+                                return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                            }"))
+                            ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                            ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                         Forms\Components\TextInput::make('total_price')
                             ->label('Total Harga')
                             ->placeholder('Masukkan total harga')
-                            ->numeric()
-                            ->required(),
+                            ->minValue(0)
+                            ->inputMode('numeric')
+                            ->required()
+                            ->mask(RawJs::make("value => {
+                                let digits = value.replace(/\\D/g, '');
+                                if (!digits) return '';
+                                return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                            }"))
+                            ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                            ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                         Forms\Components\Textarea::make('notes')
                             ->label('Catatan')
                             ->placeholder('Tambahkan catatan tambahan (opsional)')

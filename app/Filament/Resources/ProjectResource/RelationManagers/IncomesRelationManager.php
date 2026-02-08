@@ -39,7 +39,7 @@ class IncomesRelationManager extends RelationManager
                         'pencairan' => 'Pencairan Project',
                     ])
                     ->default('progress')
-                    
+
                     ->required(),
                 Forms\Components\TextInput::make('item_name')
                     ->label('Nama Item Pemasukan')
@@ -55,14 +55,15 @@ class IncomesRelationManager extends RelationManager
                 Forms\Components\TextInput::make('quantity')
                     ->label('Kuantitas')
                     ->numeric()
-                    ->inputMode('decimal')
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
                     ->afterStateUpdated(function ($state, Set $set, Get $get): void {
                         $quantity = max(1, (float) ($state ?? 1));
-                        $unitPrice = (float) ($get('unit_price') ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($get('unit_price') ?? '0'));
                         $total = $unitPrice * $quantity;
-                        $set('amount', $total);
+                        $set('amount', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('unit')
                     ->label('Satuan')
@@ -70,25 +71,40 @@ class IncomesRelationManager extends RelationManager
                     ->maxLength(50),
                 Forms\Components\TextInput::make('unit_price')
                     ->label('Harga Satuan')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->live()
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null)
                     ->afterStateUpdated(function (Set $set, Get $get, $state): void {
-                        $unitPrice = (float) ($state ?? 0);
+                        $unitPrice = (float) str_replace('.', '', ($state ?? '0'));
                         $quantity = max(1, (float) ($get('quantity') ?? 1));
                         $total = $unitPrice * $quantity;
-                        $set('amount', $total);
+                        $set('amount', number_format((int) $total, 0, ',', '.'));
                     }),
                 Forms\Components\TextInput::make('amount')
                     ->label('Total Pemasukan')
-                    ->numeric()
+                    ->minValue(0)
+                    ->inputMode('numeric')
                     ->required()
                     ->readOnly()
-                    ->dehydrated(),
+                    ->mask(RawJs::make("value => {
+                        let digits = value.replace(/\\D/g, '');
+                        if (!digits) return '';
+                        return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');
+                    }"))
+                    ->formatStateUsing(fn(?float $state) => $state !== null && $state !== 0 ? number_format((int) $state, 0, ',', '.') : null)
+                    ->dehydrateStateUsing(fn(?string $state) => $state !== null && $state !== '' ? (float) str_replace('.', '', $state) : null),
                 Forms\Components\DatePicker::make('income_date')
                     ->label('Tanggal Pemasukan')
                     ->required()
-                    
+
                     ->default(now()),
                 Forms\Components\Select::make('payment_method')
                     ->label('Metode Pembayaran')
@@ -98,7 +114,7 @@ class IncomesRelationManager extends RelationManager
                         'check' => 'Cek',
                         'credit' => 'Kredit',
                     ])
-                    ,
+                ,
                 Forms\Components\Select::make('income_source')
                     ->label('Sumber Pemasukan')
                     ->placeholder('Pilih atau ketik sumber pemasukan')
@@ -123,7 +139,7 @@ class IncomesRelationManager extends RelationManager
                     ->createOptionUsing(function ($data) {
                         return $data['value'];
                     })
-                    
+
                     ->columnSpanFull(),
                 Forms\Components\Select::make('status')
                     ->label('Status')
@@ -133,7 +149,7 @@ class IncomesRelationManager extends RelationManager
                     ])
                     ->required()
                     ->default('received')
-                    ,
+                ,
                 Forms\Components\FileUpload::make('file_path')
                     ->label('Upload File (Opsional)')
                     ->disk('public')
@@ -181,7 +197,7 @@ class IncomesRelationManager extends RelationManager
                     ->sortable(),
                 Tables\Columns\TextColumn::make('payment_method')
                     ->label('Metode')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'cash' => 'Tunai',
                         'transfer' => 'Transfer',
                         'check' => 'Cek',
@@ -197,13 +213,13 @@ class IncomesRelationManager extends RelationManager
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                    ->formatStateUsing(fn(?string $state) => match ($state) {
                         'pending' => 'Pending',
                         'received' => 'Diterima',
                         default => '-',
                     })
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'received' => 'success',
                         'pending' => 'warning',
                         default => 'gray',
@@ -252,7 +268,7 @@ class IncomesRelationManager extends RelationManager
                 ]),
             ])
             ->defaultSort('income_date', 'desc')
-            ->header(fn () => view('filament.resources.project-resource.relation-managers.incomes-summary', [
+            ->header(fn() => view('filament.resources.project-resource.relation-managers.incomes-summary', [
                 'totals' => $this->getTotals(),
             ]))
         ;
@@ -262,7 +278,7 @@ class IncomesRelationManager extends RelationManager
     {
         $owner = $this->getOwnerRecord();
 
-        if (! $owner) {
+        if (!$owner) {
             return [
                 'progress' => 0,
                 'pencairan' => 0,
